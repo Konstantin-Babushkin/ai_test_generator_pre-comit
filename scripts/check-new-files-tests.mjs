@@ -3,6 +3,8 @@ import { execSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+const TEST_DIR = "tests/unit";
+
 function getStagedAddedFiles() {
   const out = execSync("git diff --cached --name-status --diff-filter=A", {
     encoding: "utf8"
@@ -21,9 +23,8 @@ function getStagedAddedFiles() {
 }
 
 function expectedTestPath(srcPath) {
-  const dir = path.dirname(srcPath);
   const base = path.basename(srcPath).replace(/\.(jsx?|tsx?|vue|ts)$/, "");
-  return path.join("tests/unit", `${base}.test.ts`);
+  return path.join(TEST_DIR, `${base}.test.ts`);
 }
 
 function testExists(testPath) {
@@ -31,15 +32,18 @@ function testExists(testPath) {
 }
 
 async function main() {
-  const added = getStagedAddedFiles().filter((f) =>
-    [".js", ".jsx", ".ts", ".tsx", ".vue"].includes(path.extname(f))
-  );
+  const added = getStagedAddedFiles().filter((f) => {
+    const ext = path.extname(f);
+    const isSourceExt = [".js", ".jsx", ".ts", ".tsx", ".vue"].includes(ext);
+    const inTestDir = f.startsWith(`${TEST_DIR}/`) || f.includes(`/${TEST_DIR}/`);
+    return isSourceExt && !inTestDir;
+  });
+
   if (added.length === 0) process.exit(0);
 
-  const missing = added.map((src) => ({
-    src,
-    test: expectedTestPath(src)
-  })).filter(({ test }) => !testExists(test));
+  const missing = added
+    .map((src) => ({ src, test: expectedTestPath(src) }))
+    .filter(({ test }) => !testExists(test));
 
   if (missing.length === 0) process.exit(0);
 
@@ -48,7 +52,7 @@ async function main() {
     console.log(`${i + 1}. ${m.src}  ->  ожидаемый тест: ${m.test}`)
   );
 
-  for (const { src, test } of missing) {
+  for (const { src } of missing) {
     console.log(`→ Генерация теста для: ${src}`);
     const res = spawnSync(`npm run gen:test -- "${src}"`, {
       shell: true,
@@ -60,7 +64,7 @@ async function main() {
     }
   }
 
-  console.log("✅ Тесты сгенерированы. Продолжаем коммит.");
+  console.log("✅ Проверка завершена. Продолжаем коммит.");
   process.exit(0);
 }
 

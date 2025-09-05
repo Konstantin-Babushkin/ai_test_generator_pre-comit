@@ -1,0 +1,2 @@
+export GOOGLE_CLOUD_PROJECT=ringed-codex-464107-c4
+node scripts/check-new-files-tests.mjs
